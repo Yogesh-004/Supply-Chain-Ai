@@ -1,0 +1,4 @@
+# Keep the data/ folder in git; raw CSVs are ignored via .gitignore.
+# Expected files (download links in README.md):
+#   sales_train_validation.csv, calendar.csv, sell_prices.csv   (M5)
+#   DataCoSupplyChainDataset.csv, DescriptionDataCoSupplyChain.csv (DataCo)

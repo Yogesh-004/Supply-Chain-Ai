@@ -1,0 +1,2 @@
+# Trained artifacts are generated here by `python train.py` and are not committed
+# (see .gitignore): demand_model.pkl, delay_model.cbm, delay_model_meta.json
