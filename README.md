@@ -61,7 +61,7 @@ shown comes from a real model output or a real recorded run.
 - [Model evaluation](#model-evaluation)
 - [Limitations](#limitations)
 - [Deployment plan](#deployment-plan)
-- [Security & privacy](#security--privacy)
+- [Security and privacy](#security-and-privacy)
 - [Repository hygiene](#repository-hygiene)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
@@ -467,7 +467,7 @@ POSIX equivalents: `deploy/healthcheck.sh`, `deploy/start.sh`.
 
 ---
 
-## Security & privacy
+## Security and privacy
 
 - **No credentials in the repository.** No API keys, tokens, passwords or private keys
   in any tracked file, verified across the full git history.
