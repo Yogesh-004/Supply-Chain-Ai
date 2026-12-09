@@ -24,7 +24,6 @@ def render():
         st.markdown("")
         st.button("Start Analysis", type="primary", key="start_analysis",
                   use_container_width=False, on_click=start_new_analysis)
-        st.caption("The guided workflow takes about a minute: upload → validate → run → results.")
         return
 
     # ------------------------------------------------------------- status row

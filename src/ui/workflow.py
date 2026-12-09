@@ -91,8 +91,6 @@ def build_history_entry(result):
 def render():
     wf = get_state()
     st.title("Guided Analysis")
-    st.caption("One purpose per step — upload, validate, run the models, then read the results. "
-               "Your inputs and results are preserved while you move between steps.")
     theme.stepper(wf["step"])
 
     steps = {1: _step_welcome, 2: _step_upload, 3: _step_validate,
@@ -125,17 +123,13 @@ def _step_welcome(wf):
                     "recommended actions — in five guided steps.")
     c1, c2, c3 = st.columns(3)
     with c1:
-        theme.card("1 · Datasets", sub="M5 Walmart sales + DataCo Smart Supply Chain. "
-                                       "Used from data/ or uploaded by you.")
+        theme.card("1 · Datasets", sub="M5 Walmart sales + DataCo Smart Supply Chain.")
     with c2:
         theme.card("2 · Validation", sub="Formats, required columns, missing values and "
-                                         "model compatibility are checked before anything runs.")
+                                         "model compatibility checks.")
     with c3:
         theme.card("3 · AI analysis", sub="LightGBM demand forecast, CatBoost delay "
                                           "probability, rule-based inventory risk.")
-    st.markdown('<div class="sc-callout">You cannot continue until validation passes, and results '
-                'only appear after the models have actually run.</div>',
-                unsafe_allow_html=True)
     if st.button("Get Started →", type="primary", key="get_started"):
         goto(2)
 
@@ -151,8 +145,8 @@ def _file_status_table(files):
 
 
 def _step_upload(wf):
-    theme.card("Upload datasets", sub="Point the workflow at the two required datasets. "
-                                      "Files stay on this machine — nothing is sent anywhere.")
+    theme.card("Upload datasets", sub="M5 Walmart sales + DataCo Smart Supply Chain. "
+                                      "Files stay on this machine.")
     m5_mode = st.radio("M5 sales dataset (demand forecasting)",
                        ["Use files in data/ folder", "Upload files"], key="m5_src",
                        horizontal=True)
@@ -184,8 +178,8 @@ def _step_upload(wf):
 
     ready = m5_ok and dc_ok
     if not ready:
-        st.markdown('<div class="sc-pill bad">All required files must be available before '
-                    'validation can run.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sc-pill bad">Required files unavailable.</div>',
+                    unsafe_allow_html=True)
 
     def continue_next():
         if m5_mode == "Upload files" and m5_ok:
@@ -235,8 +229,7 @@ def _step_validate(wf):
     else:
         st.markdown(theme.pill(f"{total - passed} of {total} checks failed", "bad"),
                     unsafe_allow_html=True)
-        st.error("Validation failed — fix the reported issues (or re-select sources) "
-                 "before running the analysis.")
+        st.error("Validation failed — progression is blocked.")
 
     for title, res_doc in v["sections"]:
         st.markdown(f"**{title}**")
@@ -280,17 +273,11 @@ def _step_run(wf):
         st.markdown("**Analysis assumptions (scenario inputs)**")
         a1, a2, a3 = st.columns(3)
         stock = a1.number_input("Current stock per product (units)",
-                                min_value=0, value=0, step=10, key="wf_stock",
-                                help="Scenario input — enter your actual stock position; "
-                                     "0 marks every product as needing stock.")
+                                min_value=0, value=0, step=10, key="wf_stock")
         lead_in = a2.number_input("Supplier lead time (days)",
-                                  min_value=0, value=0, step=1, key="wf_lead",
-                                  help="0 = use the median scheduled shipping days from "
-                                       "the DataCo dataset (a real value).")
+                                  min_value=0, value=0, step=1, key="wf_lead")
         safety = a3.number_input("Safety-stock days", min_value=0, value=3, step=1,
-                                 key="wf_safety",
-                                 help="Business rule: reorder point = demand × "
-                                      "(lead time + safety days).")
+                                 key="wf_safety")
 
         status_box = st.empty()
 
@@ -342,7 +329,7 @@ def _step_run(wf):
 def _step_results(wf):
     r = wf.get("results")
     if r is None:
-        st.warning("No results yet — run the analysis first.")
+        st.warning("No results available.")
         if st.button("← Back to run step", key="no_results"):
             goto(4)
         return

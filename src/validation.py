@@ -131,7 +131,7 @@ def validate_models(models_dir):
         p = models_dir / name
         ok = p.exists() and p.stat().st_size > 0
         _add(checks, f"Trained model artifact: {name}", ok,
-             f"{p.stat().st_size:,} bytes" if ok else "run `python train.py` to create it")
+             f"{p.stat().st_size:,} bytes" if ok else "missing or empty")
     return {"passed": all(c["passed"] for c in checks), "checks": checks}
 
 

@@ -109,8 +109,7 @@ from CatBoost, and stock / lead time / safety days are **user-declared scenario 
     with st.expander("Actual model evaluation metrics", expanded=True):
         metrics = res.get_metrics()
         if not metrics:
-            st.warning("No `reports/metrics.json` found — run `python train.py` to record "
-                        "real evaluation metrics.")
+            st.warning("No `reports/metrics.json` found — evaluation metrics unavailable.")
         else:
             dm, sm = metrics["demand_forecasting"], metrics["shipment_delay"]
             st.markdown("**Demand forecasting (LightGBM)** — chronological holdout")
@@ -133,8 +132,7 @@ from CatBoost, and stock / lead time / safety days are **user-declared scenario 
                 st.caption(f"Training data: {metrics['data']['m5_rows']:,} M5 rows "
                            f"(max_series={metrics['data']['m5_max_series']}), "
                            f"{metrics['data']['dataco_rows']:,} DataCo rows.")
-            st.caption("Source: reports/metrics.json, written by `python train.py`. "
-                       "Metrics are never computed or displayed by the UI itself.")
+            st.caption("Source: reports/metrics.json.")
 
     # ------------------------------------------------------------ limits
     with st.expander("Limitations & assumptions", expanded=True):
