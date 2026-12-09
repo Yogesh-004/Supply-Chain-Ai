@@ -27,7 +27,7 @@ def render():
 - Calendar merges `date ↔ wm_yr_wk ↔ d`; prices join on `store_id + item_id + wm_yr_wk`.
 - `sell_prices` only lists weeks from an item's first sale: prices are carried **backwards**
   (pre-launch weeks) and **forwards** (discontinued items) per series, then validated (`price > 0`).
-- The UI loads a deterministic sample of **{{ui_max}} product/store series** to bound RAM and
+- The UI loads a deterministic sample of **{ui_max} product/store series** to bound RAM and
   latency (`M5_MAX_SERIES=0` → full 30,490 series; `train.py` defaults to 5,000).
 
 **Dataset 2 — DataCo Smart Supply Chain**

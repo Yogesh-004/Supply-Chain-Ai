@@ -38,3 +38,6 @@ reports/analysis_history.json
 
 # packaged archives (download/export artifacts)
 *.zip
+
+# deployment runtime state (logs + captured tunnel URL change per session)
+deploy/*.log

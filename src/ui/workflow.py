@@ -253,7 +253,8 @@ def _step_validate(wf):
 # Step 4 — Run AI analysis
 # --------------------------------------------------------------------------- #
 def _step_run(wf):
-    if not wf.get("validation", {}).get("passed"):
+    # wf["validation"] is None (not missing) until validation runs, so use `or {}`
+    if not (wf.get("validation") or {}).get("passed"):
         st.error("Validation has not passed yet.")
         if st.button("← Back to validation", key="guard_back"):
             goto(3)
