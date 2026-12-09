@@ -1,0 +1,29 @@
+# Shell scripts must stay LF on every platform: bash chokes on CRLF
+# (`$'\r': command not found`). Enforced on checkout, not just on commit.
+*.sh text eol=lf
+
+# PowerShell scripts are consumed by Windows PowerShell, which expects CRLF.
+*.ps1 text eol=crlf
+
+# Source and data-adjacent text files: normalize to LF in the repository.
+*.py text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Windows entry point / batch files need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never touch binaries.
+*.pkl binary
+*.cbm binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.ico binary

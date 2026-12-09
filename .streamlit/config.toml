@@ -1,0 +1,38 @@
+# Streamlit production-friendly settings for SupplyChain-AI.
+#
+# Read automatically by `streamlit run app.py` when launched from the repo root.
+# Intentionally contains NO [theme] block: the application ships its own design
+# system in src/ui/theme.py, and a global theme override would change the UI.
+#
+# CLI flags still win over these values (e.g. --server.port 8501).
+
+[server]
+# Serve without opening a browser or binding a terminal-driven UI — required for
+# any headless/hosted run and for the Docker/PaaS deployment planned later.
+headless = true
+
+# Single, predictable port so the health probe and tunnel target never drift.
+port = 8501
+
+# Cross-site protection. These are Streamlit's defaults and are made explicit
+# here because the app is intended to be reachable from a public URL.
+enableCORS = true
+enableXsrfProtection = true
+
+# Compress the websocket traffic that carries dataframe/plot payloads.
+enableWebsocketCompression = true
+
+# Upload headroom.
+# The workflow accepts the raw M5 files, and sell_prices.csv is 194 MB — just
+# under Streamlit's 200 MB default. 250 MB leaves headroom for dataset variants
+# while still bounding request size. Local `data/` folder mode avoids the
+# upload path entirely and remains the most reliable option.
+maxUploadSize = 250
+
+# Do not re-run the script when source files change. In production the code is
+# immutable, and watching costs a filesystem scan per request cycle.
+fileWatcherType = "none"
+
+[browser]
+# Never phone home with usage telemetry.
+gatherUsageStats = false
