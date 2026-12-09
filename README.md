@@ -18,11 +18,30 @@ src/
   delay_prediction.py     CatBoost training/inference, feature metadata for the UI
   inventory_risk.py       rule-based reorder logic (no ML)
   recommendations.py      rule-based action suggestions (no ML)
+  analysis.py             runs both trained models + rule engine (pure backend, unit-tested)
+  validation.py           dataset/model checks that gate the guided workflow
+  ui/
+    theme.py              design system (CSS, step indicator, cards, pills)
+    resources.py          cached model/data loaders + persisted analysis history
+    dashboard.py          landing dashboard (only real, completed analyses)
+    workflow.py           5-step guided analysis workflow
+    technical.py          datasets, architectures, metrics, limitations
+app.py                    sidebar router: Dashboard / New Analysis / Technical Details
 train.py                  trains both models, writes models/ + reports/metrics.json
-app.py                    Streamlit dashboard (forecast, delay risk, inventory risk)
-tests/                    pytest smoke tests
-reports/                  metrics.json + TEST_REPORT.md
+tests/                    pytest smoke tests (36)
+reports/                  metrics.json, TEST_REPORT.md (+ ignored analysis_history.json)
 ```
+
+Three connected experiences (single `streamlit run app.py`):
+
+1. **📊 Dashboard** — status, latest analysis summary, demand / delay / inventory summaries,
+   recent history. Shows nothing but real results; before any analysis it presents a clean
+   empty state with **Start Analysis**.
+2. **▶ New Analysis** — guided workflow: Welcome → Upload Datasets → Validate Data →
+   Run AI Analysis → Results, with a progress indicator, Back/Next navigation and
+   preserved state. Validation or analysis failure blocks progression.
+3. **🔧 Technical Details** — dataset/preprocessing docs, both model architectures,
+   the inventory rule engine, measured metrics and limitations.
 
 | Component | Dataset | Model | Artifact |
 |---|---|---|---|
@@ -74,13 +93,28 @@ $env:M5_MAX_SERIES=0    # 0/"all" = full dataset; Linux/macOS: export M5_MAX_SER
 python train.py
 ```
 
-## Dashboard
+## Dashboard & guided workflow
 
 ```powershell
 streamlit run app.py
 ```
 
-Three sections: (1) 7-day demand forecast per product, (2) shipment delay probability using only order-time DataCo features, (3) inventory risk + recommended actions. `M5_MAX_SERIES` (default 5000) controls how much M5 history the app loads.
+Use the sidebar to move between **Dashboard**, **New Analysis** and **Technical Details**.
+
+- **Dashboard** — after a run it shows total analyses, latest-run summary, demand forecast,
+  delay risk, inventory risk and recent history (all read from real outputs stored in
+  `reports/analysis_history.json`, which is git-ignored). With no history it shows an empty
+  state and **Start Analysis**.
+- **New Analysis** — upload (or reuse `data/`) M5 + DataCo files → validation checks
+  (format, columns, missing values, leakage/PII exclusions, model compatibility) → run the
+  existing LightGBM/CatBoost models with your scenario inputs (stock, lead time, safety
+  days) → results: forecasts, delay probabilities, inventory risks and recommendations.
+  Progress, inputs and results are preserved between steps; a failed validation or analysis
+  blocks the next step. Models are loaded once (cached) — never retrained by the UI.
+- **Technical Details** — datasets, preprocessing, both model architectures, the inventory
+  rule engine, measured metrics and limitations.
+
+`M5_MAX_SERIES` (default 1000 in the UI) controls the analysis sample size.
 
 ## Smoke tests
 
@@ -89,7 +123,12 @@ python -m compileall -q src app.py train.py tests   # syntax check
 python -m pytest -q                                  # full suite (~2 min)
 ```
 
-The suite covers: dataset loading, cleaning/leakage guards, demand training, delay training, serialization round-trips, demand prediction, delay probability prediction, inventory risk, recommendations, and Streamlit startup (both in-process `AppTest` execution and a headless `streamlit run` HTTP check).
+The suite (36 tests) covers: dataset loading, cleaning/leakage guards, demand training,
+delay training, serialization round-trips, demand prediction, delay probability prediction,
+inventory risk, recommendations, workflow validation gating, the analysis backend, the
+dashboard (empty state + navigation + technical page), a full end-to-end workflow run
+(upload → validate → run → results → dashboard update), and a headless `streamlit run`
+HTTP check.
 
 ## Evaluation results
 

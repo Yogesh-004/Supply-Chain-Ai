@@ -77,7 +77,9 @@ git init / git add / git status                            # see section 10
 
 ## 6. Tests passed / failed
 
-**Final run: 22 passed, 0 failed (exit code 0).** Suite duration ≈ 2 min.
+**Initial audit run: 22 passed, 0 failed (exit code 0).** After the dashboard/workflow
+update (2026-12-09) the suite grew to **36 passed, 0 failed** — see the update section
+at the end of this report. Suite duration ≈ 1–2 min.
 
 | Test area | Tests | Result |
 |---|---|---|
@@ -139,3 +141,71 @@ git push -u origin main
 ```
 
 Staged/committed content is limited to source, tests, docs and `.gitkeep` files; datasets (`data/*`), trained binaries (`models/*`), virtual environments and credentials are ignored by `.gitignore`.
+
+---
+
+# UPDATE 2026-12-09 — Dashboard + Guided Analysis Workflow
+
+## A. Files added
+| File | Purpose |
+|---|---|
+| `src/analysis.py` | Pure backend: runs both trained models + rule engine (`run_analysis`), unit-tested |
+| `src/validation.py` | Dataset/model validation checks that gate the workflow |
+| `src/ui/theme.py` | Design system: CSS, step indicator, cards, status pills, check rows |
+| `src/ui/resources.py` | Cached model/data loaders, metrics + persisted analysis history |
+| `src/ui/dashboard.py` | Landing dashboard (real results only; empty state before first run) |
+| `src/ui/workflow.py` | 5-step workflow: Welcome → Upload → Validate → Run → Results |
+| `src/ui/technical.py` | Datasets, architectures, metrics, limitations documentation page |
+| `src/ui/__init__.py` | package marker |
+| `tests/test_validation.py` | 6 tests for validation checks (pass/fail paths, loader injection) |
+| `tests/test_analysis.py` | 5 tests for the analysis backend (real outputs, serialization, error paths) |
+
+## B. Files changed
+| File | Change |
+|---|---|
+| `app.py` | Rewritten as a sidebar router (Dashboard / New Analysis / Technical Details); old page content moved into the workflow |
+| `tests/test_app.py` | Rewritten for the new UI: empty-state dashboard, navigation + technical page, validation gating, full end-to-end workflow, headless startup |
+| `src/ui/*` fixes | see issues below |
+| `README.md`, `reports/TEST_REPORT.md`, `.gitignore` | docs + `reports/analysis_history.json` ignored |
+
+## C. Issues found → fixed
+1. **`theme.card(body=…)` required `title`** → `TypeError` crashed the *populated* dashboard (empty state masked it). Fixed signature (`title=""` default).
+2. **Unkeyed `st.number_input`s in the run step** + an in-run `st.rerun()` after analysis → Streamlit cleaned their state while AppTest still held the nodes → `KeyError: $$ID-…-None`. Fixed: explicit widget keys for every input (`wf_*`, `dt_*`) and removed the post-run `st.rerun()` (result view now renders in the same run). Same for the validation step.
+3. **Injected validation loader called with `max_series=` keyword** but the lambda took positional args → validation always failed inside the app (silent in earlier manual walks that only counted checks). Fixed: positional call; e2e test now asserts zero failed checks.
+4. **Rounding inconsistency** between displayed `daily_demand` and the rule engine's `reorder_point` → `run_analysis` now rounds once, before both.
+5. Widget-key rule: navigation to another page from a button must use `on_click` callbacks (setting the nav radio's key inside the button body raises `StreamlitAPIException`) — applied to all page jumps.
+
+## D. Commands executed
+```text
+python -m compileall -q src app.py train.py tests     # exit 0
+python -m pytest -v                                    # 36 passed, exit 0
+streamlit run app.py --server.headless true            # HTTP 200, no tracebacks (existing server auto-reloaded)
+```
+
+## E. Tests: **36 passed, 0 failed** (exit 0, ≈107 s)
+| Area | Tests | Result |
+|---|---|---|
+| Dataset loading / cleaning / leakage guards (pre-existing) | 9 | pass |
+| Demand training + serialization + inference (pre-existing) | 3 | pass |
+| Delay training + serialization + inference (pre-existing) | 3 | pass |
+| Inventory risk + recommendations (pre-existing) | 6 | pass |
+| Validation checks (new) | 6 | pass |
+| Analysis backend (new) | 5 | pass |
+| Dashboard empty state, navigation, technical page (new) | 3 | pass |
+| Validation gating of the run step (new) | 1 | pass |
+| Full workflow end-to-end: upload → validate → run → results → dashboard update (new) | 1 | pass |
+| Streamlit headless startup (HTTP 200, no traceback) | 1 | pass |
+
+## F. Behavior verified against the requirements
+- Dashboard shows **no metrics before an analysis** (asserted: `len(at.metric) == 0`) and updates after a successful run (asserted: `Total analyses` appears).
+- Every displayed number comes from a real run: metrics come from `reports/metrics.json`, summaries from `reports/analysis_history.json` (persisted real records, JSON-serializable — asserted).
+- Validation failure blocks progression (asserted: `Run AI Analysis` absent when `validation.passed` is False).
+- Exactly two ML models; inventory/recommendations remain rule-based; the UI never trains (models are `st.cache_resource`-loaded only).
+- No datasets, model binaries or secrets added to git; `reports/analysis_history.json` and `*.zip` are ignored.
+
+## G. Remaining limitations (unchanged + new)
+- All prior limitations still apply (M5 subset, stratified-random delay split, recall 0.55, WAPE 71%).
+- The workflow's M5 upload mode requires all three CSVs at once; uploads are staged in `%TEMP%/supplychain_ai_uploads` and are not persisted across browser sessions.
+- `M5_MAX_SERIES` (UI default 1000) bounds analysis size — results are labelled with their sample sizes.
+- Scenario inputs (stock/lead/safety) are assumptions, not measured inventory.
+- Workflow e2e runs with a 40-series sample for speed; production-size runs take longer (first M5 load ≈ 15 s, then cached).

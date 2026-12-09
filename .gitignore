@@ -33,5 +33,8 @@ Thumbs.db
 *.log
 catboost_info/
 
+# generated reports (metrics.json IS committed; per-user analysis runs are not)
+reports/analysis_history.json
+
 # packaged archives (download/export artifacts)
 *.zip
