@@ -32,3 +32,6 @@ Thumbs.db
 # logs / training scratch
 *.log
 catboost_info/
+
+# packaged archives (download/export artifacts)
+*.zip
