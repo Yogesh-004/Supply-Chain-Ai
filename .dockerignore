@@ -1,0 +1,74 @@
+# .dockerignore — what stays OUT of the SupplyChain-AI image.
+#
+# The guiding rule: the image contains CODE and the small tracked reports it
+# needs to render. It never contains data, model binaries, credentials or a
+# developer's local state. Datasets and models are provisioned at deploy time
+# (see deploy/provision.py), which is also why the container exits with a clear
+# message when they are absent.
+
+# ---------------------------------------------------------------- datasets
+# ~400 MB of raw CSVs. Never baked into an image; provisioned at runtime.
+# (Docker cannot re-include a file whose parent directory is excluded, and the
+# image does not need the tracked .gitkeep: the entrypoint creates the dirs.)
+data/
+
+# ------------------------------------------------------------ model binaries
+# Trained artifacts are regenerated with `python train.py` (1.7 MB).
+models/
+
+# ------------------------------------------------------- virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# ------------------------------------------------------------------- caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+# catboost writes training logs into CWD when training runs
+catboost_info/
+
+# --------------------------------------------------------------- git metadata
+.git/
+.github/
+.gitignore
+.gitattributes
+
+# -------------------------------------------------------------------- logs
+*.log
+deploy/*.log
+
+# ----------------------------------------------------------------- secrets
+# Never ship credentials, even accidentally-present ones.
+.streamlit/secrets.toml
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ------------------------------------------------- local runtime state/history
+# Per-user analysis history produced by the UI; not part of a release.
+reports/analysis_history.json
+
+# ------------------------------------------------------------- test artifacts
+# Caches only. tests/ itself is deliberately KEPT so the suite can be run
+# inside the container; on a data-less image those tests skip themselves.
+.pytest_cache/
+
+# ------------------------------------------------------- packaged archives
+*.zip
+*.tar
+*.tar.gz
+
+# --------------------------------------------------------- editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

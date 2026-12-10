@@ -14,6 +14,13 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 
+# Docker and lock files must stay LF everywhere: a CRLF Dockerfile injects
+# stray \r into shell-form RUN commands, and the lockfile is parsed by pip.
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+requirements.lock text eol=lf
+requirements.txt text eol=lf
+
 # Windows entry point / batch files need CRLF.
 *.bat text eol=crlf
 *.cmd text eol=crlf

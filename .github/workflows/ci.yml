@@ -1,0 +1,89 @@
+name: CI
+
+# Runs the test suite on every push and pull request.
+#
+# Datasets (~400 MB) and trained model binaries are deliberately never committed,
+# so a clean checkout cannot run the dataset/model-dependent tests. tests/conftest.py
+# skips those automatically and says why; everything else runs. This keeps CI
+# free of secrets and large artifacts — no Kaggle credentials, no retraining,
+# no downloaded data.
+
+on:
+  push:
+    branches: [main, "revamp/**"]
+  pull_request:
+    branches: [main, "revamp/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is a supported CPython release (security support to Oct 2027)
+        # and is the version the production Dockerfile targets. 3.9 — the
+        # version this project was originally developed on — reached EOL in
+        # Oct 2025 and is intentionally not used here.
+        #
+        # 3.12/3.13 are NOT included: the lockfile pins numpy 1.26.4 (a
+        # version that passes the suite), which has no wheels for 3.13, and
+        # resolving fresh there pulls numpy 2.x / pandas 3.x — major upgrades
+        # that have not been tested against this project.
+        python-version: ["3.11"]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+          python -m pip check
+
+      - name: Show resolved versions
+        run: |
+          python --version
+          python -m pip freeze
+
+      - name: Repository hygiene — no datasets, models or secrets in git
+        run: |
+          set -eu
+          echo "Tracked files under data/ and models/:"
+          tracked="$(git ls-files data/ models/)"
+          echo "${tracked}"
+          # Only the .gitkeep placeholders may ever be tracked.
+          bad="$(echo "${tracked}" | grep -v '^data/\.gitkeep$' | grep -v '^models/\.gitkeep$' || true)"
+          if [ -n "${bad}" ]; then
+            echo "::error::Datasets or model binaries are tracked in git:${bad}"
+            exit 1
+          fi
+          if git ls-files | grep -Ei '(^|/)(\.env|secrets\.toml|.*\.pem|.*\.key)$'; then
+            echo "::error::A secrets-like file is tracked in git"
+            exit 1
+          fi
+          echo "OK — only .gitkeep placeholders are tracked."
+
+      - name: Syntax check
+        run: python -m compileall -q src app.py train.py deploy tests
+
+      - name: Run test suite
+        run: python -m pytest -q --tb=short -ra
+
+      - name: Bootstrap validation (runs without any datasets)
+        run: python -m pytest -q tests/test_provision.py tests/test_pii_message.py -v

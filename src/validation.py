@@ -12,6 +12,11 @@ from src.preprocessing import (DATACO_FEATURES, DATACO_LEAKY, DATACO_PII,
 
 M5_FILES = ("sales_train_validation.csv", "calendar.csv", "sell_prices.csv")
 
+# User-facing count of excluded personal-information columns. Derived from the
+# collection itself so the message can never drift from the actual exclusion
+# list (it previously said "22" while DATACO_PII held 24).
+PII_EXCLUSION_DETAIL = f"0 of {len(DATACO_PII)} PII/identifier columns reach the model"
+
 
 def _add(checks, name, passed, detail):
     checks.append({"name": name, "passed": bool(passed), "detail": str(detail)})
@@ -112,7 +117,7 @@ def validate_dataco(path, model_features=None, loader=None):
              "excluded: " + ", ".join(DATACO_LEAKY))
         _add(checks, "Personal information excluded",
              not (set(DATACO_PII) & set(df.columns)),
-             "0 of 22 PII/identifier columns reach the model")
+             PII_EXCLUSION_DETAIL)
         if model_features:
             _add(checks, "Compatible with trained delay model",
                  list(model_features) == list(DATACO_FEATURES),

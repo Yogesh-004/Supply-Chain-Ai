@@ -5,6 +5,12 @@
 > **Backup tag:** `backup/pre-revamp-47747d6` → `47747d6`
 > **Date:** 2026-12-09
 > **Awaiting approval before Phase 1.**
+>
+> **This is a point-in-time Phase 0 document.** The figures below describe the
+> repository as it stood at `47747d6` and the roadmap *as originally proposed*.
+> Some proposals were later changed or dropped (for example: **no badges were
+> added**, and the test suite has since grown from **42 to 60**). For the
+> current state of the project, see [`README.md`](../README.md).
 
 ---
 

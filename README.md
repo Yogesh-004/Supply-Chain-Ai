@@ -15,7 +15,8 @@ shown comes from a real model output or a real recorded run.
 | **Models** | LightGBM (regression) · CatBoost (classification) — exactly two |
 | **Rules** | Inventory risk + recommendations — plain Python, *not* a third model |
 | **Datasets** | M5 Walmart sales · DataCo Smart Supply Chain — both public, both git-ignored |
-| **Tests** | **42 passing** (full suite, exit 0) |
+| **Tests** | **60 passing** (full suite, exit 0) · **23 pass + 37 self-skip** in a clean checkout |
+| **Delivery** | Docker image · GitHub Actions CI · `requirements.lock` · asset bootstrap script |
 | **Status** | Working and reproducible. **Not** production-ready — see [Limitations](#limitations) |
 
 ### Key features
@@ -54,10 +55,14 @@ shown comes from a real model output or a real recorded run.
 - [Technology stack](#technology-stack)
 - [Repository structure](#repository-structure)
 - [Datasets](#datasets)
+- [Provisioning runtime assets](#provisioning-runtime-assets)
 - [Setup](#setup)
+- [Dependency lockfile](#dependency-lockfile)
+- [Docker](#docker)
 - [Train the models](#train-the-models)
 - [Run the application](#run-the-application)
 - [Tests](#tests)
+- [Continuous integration](#continuous-integration)
 - [Model evaluation](#model-evaluation)
 - [Limitations](#limitations)
 - [Deployment plan](#deployment-plan)
@@ -122,7 +127,7 @@ retraining happens only via `python train.py`.
 └────────────────────────────────────────────────────────────────────────────┘
 
   train.py ──► models/ + reports/metrics.json        (the only training entry point)
-  tests/    ──► 42 pytest checks across 9 test files
+  tests/    ──► 60 pytest checks across 11 test files
 ```
 
 **Design rules this structure enforces**
@@ -169,16 +174,22 @@ versions above are the ones this project was actually developed and tested again
 Supply-Chain-Ai/
 ├── app.py                    entry point — sidebar router (3 pages)
 ├── train.py                  trains BOTH models, writes models/ + reports/metrics.json
-├── requirements.txt          9 dependencies
+├── requirements.txt          9 direct dependencies (open ranges)
+├── requirements.lock         60 pinned versions the tests pass against
+├── Dockerfile                production image (Python 3.11-slim, port 8501)
+├── .dockerignore             keeps data, models, secrets and caches out of the image
 ├── pytest.ini                testpaths + pythonpath
 ├── .streamlit/config.toml    production-friendly server settings
+├── .github/workflows/ci.yml  pytest + hygiene gate on push/PR
 ├── data/                     raw datasets (git-ignored; only .gitkeep is tracked)
 ├── models/                   trained artifacts (git-ignored; only .gitkeep is tracked)
 ├── deploy/
 │   ├── start.ps1             Windows: start Streamlit + tunnel if not running
 │   ├── healthcheck.ps1       Windows: read-only 11-point health check
 │   ├── start.sh              POSIX equivalent of start.ps1
-│   └── healthcheck.sh        POSIX equivalent of healthcheck.ps1
+│   ├── healthcheck.sh        POSIX equivalent of healthcheck.ps1
+│   ├── provision.py          download/verify the git-ignored runtime assets
+│   └── docker_entrypoint.py  container: validate assets, then exec Streamlit
 ├── notebooks/                training walkthroughs (demand / disruption)
 ├── reports/
 │   ├── metrics.json          real holdout metrics written by train.py
@@ -194,7 +205,7 @@ Supply-Chain-Ai/
 │   ├── analysis.py           run_analysis() — pure backend, unit-tested
 │   ├── validation.py         dataset/model checks that gate the workflow
 │   └── ui/                   theme, resources, dashboard, workflow, technical
-└── tests/                    42 pytest checks across 9 test files
+└── tests/                    60 pytest checks across 11 test files
 ```
 
 ---
@@ -223,7 +234,15 @@ Datasets are **not** included in this repository and never will be — see
    <https://www.kaggle.com/datasets/shashwatwork/dataco-smart-supply-chain-for-big-data-analysis>
    → `DataCoSupplyChainDataset.csv`
 
-Place all four in `data/` using those exact filenames.
+Place all four in `data/` using those exact filenames — by hand, or with the
+[bootstrap script](#provisioning-runtime-assets) if you have an artifact source
+configured.
+
+You also need the three trained artifacts (`models/`, 1.7 MB); produce them with
+[`python train.py`](#train-the-models).
+
+`python deploy/provision.py --check` tells you exactly which of the seven
+assets are present or missing.
 
 ### Optional / unused
 
@@ -258,7 +277,146 @@ pip install -r requirements.txt
 
 Requires **Python 3.9+** (verified on 3.9.13).
 
-Then supply the four datasets in `data/` (see [Datasets](#datasets)).
+Then supply the four datasets in `data/` (see [Datasets](#datasets)) — or run
+the [bootstrap](#provisioning-runtime-assets).
+
+---
+
+## Dependency lockfile
+
+`requirements.lock` pins the **exact versions the 60-test suite passes
+against**. Install it for a reproducible environment:
+
+```bash
+python -m pip install -r requirements.lock
+```
+
+It was produced by resolving **only the nine direct dependencies** from
+`requirements.txt` inside a clean virtual environment, then freezing that
+environment — so unrelated packages from a developer's global install are
+never captured. The result is **60 packages**, not a blind `pip freeze` of a
+polluted machine.
+
+**Python compatibility.** The lock pins `numpy 1.26.4`, which ships no wheels
+for Python 3.13, so **3.13 is not supported by this lock**. CPython 3.9 (the
+version this project was developed on) reached end-of-life in **October 2025**;
+the production image and CI target **Python 3.11**, supported until October
+2027. `requirements.txt` keeps its open-ended ranges so a newer interpreter can
+still resolve its own environment.
+
+**Do not hand-edit `requirements.lock`.** To regenerate:
+
+```powershell
+py -3.9 -m venv .venv-lock
+.venv-lock\Scripts\python -m pip install -r requirements.txt
+.venv-lock\Scripts\python -m pip freeze   # then add the header comment block
+```
+
+Only accept a regenerated lock after re-running the **60-test suite**, and only
+if you can explain every changed pin.
+
+---
+
+## Docker
+
+The image contains **code and the small tracked reports only**. Datasets
+(~400 MB) and model binaries are excluded by `.dockerignore` and provisioned at
+run time — baking them in would put 400 MB of research data into every layer.
+
+```bash
+docker build -t supplychain-ai .
+```
+
+The container **refuses to start** when `data/` or `models/` are missing, and
+prints exactly what to supply instead of serving a broken dashboard:
+
+```text
+FATAL: the container cannot start because required runtime assets are missing
+       (datasets and/or trained models).
+       ... actionable instructions follow ...
+```
+
+Start it with the assets mounted:
+
+```bash
+docker run -d --name supplychain-ai \
+  -p 8501:8501 \
+  -v supplychain-data:/app/data \
+  -v supplychain-models:/app/models \
+  supplychain-ai
+```
+
+Then provision into those volumes — a separate, explicit step, never a page
+load:
+
+```bash
+docker run --rm \
+  -v supplychain-data:/app/data \
+  -v supplychain-models:/app/models \
+  supplychain-ai python deploy/provision.py
+```
+
+Or bind-mount an existing checkout's assets read-only:
+
+```bash
+docker run -p 8501:8501 \
+  -v /path/to/SupplyChain-AI/data:/app/data:ro \
+  -v /path/to/SupplyChain-AI/models:/app/models:ro \
+  supplychain-ai
+```
+
+A built-in `HEALTHCHECK` polls `http://127.0.0.1:8501/_stcore/health`, so
+`docker ps` reports `healthy` only once Streamlit is actually serving. The image
+runs as a non-root user (`appuser`, uid 10001); named volumes created by
+`docker run` inherit that ownership, so provisioning can write into them.
+
+---
+
+## Provisioning runtime assets
+
+The four datasets (~400 MB) and three trained artifacts (~1.7 MB) are
+**deliberately never committed**. A fresh clone cannot run until they are
+supplied. `deploy/provision.py` is the single, explicit place where that
+happens — a **command-line step**, never wired into a page load.
+
+```bash
+python deploy/provision.py --check    # validate only; exit 1 if unsatisfied
+python deploy/provision.py            # download whatever is missing
+python deploy/provision.py --force    # re-download anything that fails validation
+```
+
+**Configuring an artifact source.** No credential, token or private URL is
+hard-coded anywhere; the source is supplied through the environment:
+
+| Variable | Purpose |
+|---|---|
+| `SCAI_ARTIFACT_BASE_URL` | Base URL serving the assets at `<base>/<repo-relative-path>`, e.g. `https://artifacts.example.com/supplychain-ai/data/calendar.csv` |
+| `SCAI_ARTIFACT_MANIFEST` | Optional manifest giving a `size` and `sha256` per asset. Accepted as **inline JSON**, a **local file path**, or an **http(s) URL**. Downloads are verified against it and refused on mismatch. |
+| `SCAI_DATA_DIR` / `SCAI_MODELS_DIR` | Where assets are written (default `data/` and `models/`) |
+
+```bash
+export SCAI_ARTIFACT_BASE_URL="https://artifacts.example.com/supplychain-ai"
+export SCAI_ARTIFACT_MANIFEST='{"data/calendar.csv":{"size":12345,"sha256":"<64 hex>"}}'
+python deploy/provision.py
+```
+
+Downloads stream to a `.part` file and are moved into place atomically, so a
+partial transfer is never mistaken for a usable asset. A file that already
+matches the manifest is **skipped, not re-downloaded**; an asset that fails
+verification is **removed rather than left in place**.
+
+> **Limitation — no public artifact source exists for this project, and none is
+> invented here.** Until you configure one, use the manual route:
+>
+> 1. **M5** — <https://www.kaggle.com/c/m5-forecasting-accuracy/data> →
+>    `data/sales_train_validation.csv`, `data/calendar.csv`, `data/sell_prices.csv`
+> 2. **DataCo** — <https://www.kaggle.com/datasets/shashwatwork/dataco-smart-supply-chain-for-big-data-analysis>
+>    → `data/DataCoSupplyChainDataset.csv`
+> 3. **Models** — `python train.py` → `models/demand_model.pkl`,
+>    `models/delay_model.cbm`, `models/delay_model_meta.json`
+
+`python deploy/provision.py --check` prints this same guidance whenever assets
+are unavailable.
 
 ---
 
@@ -330,26 +488,66 @@ full dataset).
 ## Tests
 
 ```powershell
-python -m compileall -q src app.py train.py tests    # syntax check
-python -m pytest -q                                   # full suite, 42 tests (~3-5 min)
+python -m compileall -q src app.py train.py deploy tests    # syntax check
+python -m pytest -q                                          # full suite (~3-5 min)
 ```
 
-**Last full run: 42 passed, 0 failed (exit 0).**
+**Last full run: 60 passed, 0 failed (exit 0).**
 
-| Test file | Covers |
-|---|---|
-| `test_datasets.py` | raw M5 loading, raw DataCo cleaning, leakage + PII guards |
-| `test_demand.py` | feature correctness (no future leakage), training, serialization, inference |
-| `test_delay.py` | CatBoost training, stratified split, probability output, round-trip |
-| `test_inventory.py` | reorder point / safety-stock arithmetic and verdicts |
-| `test_recommendations.py` | rule-based action suggestions |
-| `test_validation.py` | the 20 gating checks, pass and fail paths, loader injection |
-| `test_analysis.py` | `run_analysis()` backend, JSON-serializable output, error paths |
-| `test_app.py` | dashboard empty state, navigation, technical page, full end-to-end run, headless startup |
-| `test_upload_retention.py` | staged uploads persist across navigation, gating, staging outside the repo |
+| Test file | Covers | Needs assets? |
+|---|---|---|
+| `test_datasets.py` | raw M5 loading, raw DataCo cleaning, leakage + PII guards | yes |
+| `test_demand.py` | feature correctness (no future leakage), training, serialization, inference | yes |
+| `test_delay.py` | CatBoost training, stratified split, probability output, round-trip | yes |
+| `test_inventory.py` | reorder point / safety-stock arithmetic and verdicts | no |
+| `test_recommendations.py` | rule-based action suggestions | no |
+| `test_validation.py` | the 20 gating checks, pass and fail paths, loader injection | yes |
+| `test_analysis.py` | `run_analysis()` backend, JSON-serializable output, error paths | yes |
+| `test_app.py` | dashboard empty state, navigation, technical page, end-to-end run, headless startup | yes |
+| `test_upload_retention.py` | staged uploads persist across navigation, gating, staging outside the repo | yes |
+| `test_provision.py` | asset bootstrap: checksums, sizes, skip-if-valid, clear failures | **no** |
+| `test_pii_message.py` | the PII count shown to users matches `DATACO_PII` exactly | **no** |
+
+**On a fresh clone or in CI** the datasets and model binaries are absent, so
+`tests/conftest.py` skips the asset-dependent modules and says why. The
+asset-free tests — `test_inventory`, `test_recommendations`, `test_provision`
+and `test_pii_message` — still run, which is what lets CI stay free of secrets
+and 400 MB of downloads. **When the assets are present nothing is skipped and
+the full 60 run.**
 
 > A cosmetic `PermissionError` from an ACL-locked legacy pytest temp directory may appear
 > during interpreter shutdown. It does not affect results — the exit code stays `0`.
+
+---
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request to `main` and
+`revamp/**`:
+
+1. installs `requirements.lock` and runs `pip check`
+2. repository-hygiene gate — fails if any dataset, model binary or
+   secrets-like file is tracked in git
+3. `compileall` syntax check
+4. the pytest suite
+
+It needs **no private datasets, no Kaggle credentials and no secrets**, and it
+**never retrains a model**. Test output is plain `pytest -q --tb=short -ra`.
+
+**Verified locally by reproducing CI's exact conditions** — a container on
+Python 3.11 with `requirements.lock` installed and no `data/` or `models/`:
+
+```text
+23 passed, 37 skipped, 13 warnings in 3.66s     (exit 0)
+```
+
+The 37 skips are the asset-dependent tests, each reporting *why* it skipped.
+The 23 that run are the inventory, recommendation, bootstrap and PII-message
+tests — enough to catch regressions without any secrets or downloads.
+
+> **CI status: not yet verified on GitHub.** The workflow is included but has
+> not been observed passing on GitHub, so no badge or status claim is shown
+> here. It will be reported once it actually runs green.
 
 ---
 
@@ -413,9 +611,15 @@ means the pipeline runs end to end — it does not mean the models are deployabl
   working-capital cost.
 - **Public research data only.** Neither dataset is real company data. Do not use the
   outputs for operational decisions without validation on licensed, representative data.
-- **Python 3.9** is the verified runtime; 3.11/3.12 are untested here.
+- **Python 3.9** is the verified runtime (3.9.13, now past end-of-life). The
+  lockfile and CI target **3.11**, and the production Docker image builds on
+  **3.11-slim** — but only 3.9.13 has been used to run the full suite here.
+  3.13 is explicitly **not** supported by `requirements.lock`.
 - **No persistent storage.** Analysis history lives in a local JSON file with no
   concurrency control — two simultaneous users would overwrite each other.
+- **Container images are built but not registry-hosted.** The Dockerfile is
+  verified locally; no image has been pushed to a registry or run on a cloud
+  host, so container behaviour on a Linux PaaS is unproven here.
 
 ---
 
@@ -449,12 +653,32 @@ on its own**. Any host must satisfy:
 
 ```
 first boot:   data/*.csv (400 MB, 4 files) + models/* (3 files, 1.7 MB) must exist
-bootstrap:    python train.py            # if models are absent (~2-4 min)
+bootstrap:    python deploy/provision.py    # if an artifact source is configured
+              python train.py               # or train the models from raw data
 health check: GET /_stcore/health  →  "ok"
 ```
 
-This contract is documented but **not yet automated** — it is the first task of the
-deployment phase.
+This contract is now **implemented**: `deploy/provision.py` provisions and
+verifies the assets, and `deploy/docker_entrypoint.py` makes the container refuse
+to boot with an actionable message when they are absent.
+
+### Deployment prerequisites
+
+Before any permanent host goes live, all of the following must be true:
+
+1. **An artifact source is configured** — `SCAI_ARTIFACT_BASE_URL` (plus an
+   optional `SCAI_ARTIFACT_MANIFEST` with sizes and SHA-256s), **or** the assets
+   are supplied manually and mounted. See
+   [Provisioning runtime assets](#provisioning-runtime-assets).
+2. **A persistent volume** holds `data/` and `models/` — both are excluded from
+   the image by `.dockerignore`.
+3. **A permanent hostname** — a Cloudflare *Named* Tunnel or the host's own
+   domain, never a Quick Tunnel (its hostname dies with the process).
+4. **The health check passes**: `GET /_stcore/health` returns `ok`.
+5. **The CI workflow has run green** on GitHub before any status claim is made.
+
+> **Status: ⏳ none of this has been executed yet.** No registry push, no cloud
+> host, no permanent URL. Nothing is deployed.
 
 ### Local recovery (current, Windows)
 
