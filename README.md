@@ -16,7 +16,7 @@ shown comes from a real model output or a real recorded run.
 | **Rules** | Inventory risk + recommendations — plain Python, *not* a third model |
 | **Datasets** | M5 Walmart sales · DataCo Smart Supply Chain — both public, both git-ignored |
 | **Tests** | **60 passing** (full suite, exit 0) · **23 pass + 37 self-skip** in a clean checkout |
-| **Delivery** | Docker image · GitHub Actions CI · `requirements.lock` · asset bootstrap script |
+| **Delivery** | Docker image · GitHub Actions CI (**passing**) · `requirements.lock` · asset bootstrap script |
 | **Status** | Working and reproducible. **Not** production-ready — see [Limitations](#limitations) |
 
 ### Key features
@@ -545,9 +545,16 @@ The 37 skips are the asset-dependent tests, each reporting *why* it skipped.
 The 23 that run are the inventory, recommendation, bootstrap and PII-message
 tests — enough to catch regressions without any secrets or downloads.
 
-> **CI status: not yet verified on GitHub.** The workflow is included but has
-> not been observed passing on GitHub, so no badge or status claim is shown
-> here. It will be reported once it actually runs green.
+**Verified on GitHub.** The workflow ran on commit `47a0612` and
+**passed** — all 12 steps green, including *Install locked dependencies*,
+*Repository hygiene*, *Run test suite* and *Bootstrap validation*:
+
+- Run: <https://github.com/Yogesh-004/Supply-Chain-Ai/actions/runs/48478373385>
+- Job `pytest (Python 3.11)` → `success`
+- The run's `head_sha` (`47a061211d35…`) matches the pushed commit exactly
+
+No badge is shown: the result is linked instead, so it can be checked rather
+than trusted.
 
 ---
 
