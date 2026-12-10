@@ -1,0 +1,30 @@
+{
+  "data/DataCoSupplyChainDataset.csv": {
+    "sha256": "fa6d022ed437155e1a2f0378710602848703c8a7f203f7ff5d77805bf8480aa6",
+    "size": 95910149
+  },
+  "data/calendar.csv": {
+    "sha256": "d12b5914ef03e66649adf5dd9e996e6602251c22b7a6af8f1f7e3aa12f8860f5",
+    "size": 103469
+  },
+  "data/sales_train_validation.csv": {
+    "sha256": "f368e66ed1dbecb48b2cc8fc589bf68b3deddbbb36bf5c88b4d6d0a09b9b6724",
+    "size": 120007726
+  },
+  "data/sell_prices.csv": {
+    "sha256": "9da3ad1f8b8ccacdbdc70612191dd375ec24a4ac6625c24b75b3bc60b0bed2ef",
+    "size": 203395785
+  },
+  "models/delay_model.cbm": {
+    "sha256": "ba11f6a110b09f7fd5f22d3e0b414b6d5c9a57ec252dc3e4cd0334836f24b4dc",
+    "size": 1083972
+  },
+  "models/delay_model_meta.json": {
+    "sha256": "29d6fc61daa135268505a48b53ea97f0af38895f5cb247a4c86562ec2f5542df",
+    "size": 2975
+  },
+  "models/demand_model.pkl": {
+    "sha256": "77d77bea30fb274fe9cc34edc5d383f0615e3d8fac9e445b4f2dd87407802561",
+    "size": 680598
+  }
+}

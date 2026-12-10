@@ -1,3 +1,16 @@
+# Direct dependencies of SupplyChain-AI.
+#
+# The first line pulls in the exact versions the test suite passes against
+# (see requirements.lock). The ranges below are kept because they document the
+# real direct dependencies and act as a cross-check: if a locked pin ever stops
+# satisfying its own range, `pip install` fails loudly instead of silently
+# drifting.
+#
+# Without the lock line this file would resolve on Python 3.11 to untested
+# majors - measured 2026-12-10: pandas 3.1.2, numpy 2.4.6, scikit-learn 1.9.1,
+# streamlit 1.68.0, plotly 7.2.0, pytest 9.2.0.
+-r requirements.lock
+
 pandas>=2.0
 numpy>=1.24
 scikit-learn>=1.3
