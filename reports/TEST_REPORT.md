@@ -209,3 +209,73 @@ streamlit run app.py --server.headless true            # HTTP 200, no tracebacks
 - `M5_MAX_SERIES` (UI default 1000) bounds analysis size — results are labelled with their sample sizes.
 - Scenario inputs (stock/lead/safety) are assumptions, not measured inventory.
 - Workflow e2e runs with a 40-series sample for speed; production-size runs take longer (first M5 load ≈ 15 s, then cached).
+
+---
+
+# UPDATE 2026-12-10 - Phase 2: reproducibility and deployment preparation
+
+> This section supersedes the test counts above. Earlier sections are kept
+> unchanged as a chronological record: **22 passed** (initial audit) →
+> **36 passed** (workflow update) → **42 passed** (Phase 1) → **60 passed**
+> (Phase 2, current).
+
+## A. Files added
+- `Dockerfile` - python:3.11-slim, port 8501, 0.0.0.0, non-root, HEALTHCHECK
+- `.dockerignore` - excludes datasets, model binaries, venvs, caches, git, logs, secrets
+- `requirements.lock` - 60 pinned packages from the tested environment
+- `.github/workflows/ci.yml` - locked install, hygiene gate, compileall, pytest
+- `deploy/provision.py` - env-configured asset bootstrap with size/SHA-256 verification
+- `deploy/docker_entrypoint.py` - fail-fast asset validation before Streamlit starts
+- `tests/test_provision.py` - 13 bootstrap/entrypoint tests
+- `tests/test_pii_message.py` - 5 regression tests for the PII count
+
+## B. Files changed
+- `src/validation.py` - PII message now derives from `len(DATACO_PII)` (was a hard-coded, incorrect **22**; the list holds **24**). Filtering behaviour unchanged.
+- `tests/conftest.py` - skips asset-dependent modules only when `data/`/`models/` are absent (fresh clone / CI); nothing is skipped locally.
+- `README.md` - Docker, lockfile, provisioning, CI and deployment-prerequisite sections.
+- `reports/REVAMP_PLAN.md` - header note marking it a point-in-time Phase 0 document.
+- `.gitattributes` - `Dockerfile`, `.dockerignore`, `requirements.lock` forced to LF.
+
+## C. Verification (all executed, not assumed)
+
+| Check | Result |
+|---|---|
+| `python -m pytest -q` (local, assets present) | **60 passed, 0 failed, exit 0** |
+| `python -m pytest -q` (fresh venv from `requirements.lock`) | **60 passed, exit 0** |
+| `python -m pytest -q` (container: Linux, Python 3.11, no assets) | **23 passed, 37 skipped, exit 0** |
+| `python -m pip check` (lock env) | `No broken requirements found`, exit 0 |
+| `docker build -t supplychain-ai:phase2 .` | exit 0 |
+| Container with assets missing | refuses to start, **exit 1**, prints provisioning steps |
+| Container with assets mounted | validates all 7 assets, Streamlit up, `/_stcore/health` → `200 ok`, `docker ps` → `healthy` |
+| Image contents | no CSV > 1 MB, no `.pkl`/`.cbm`, `data/` and `models/` empty |
+| CI hygiene step (exact script, run under bash) | exit 0, only `.gitkeep` tracked |
+| GitHub Actions run `48478373385` (commit `47a0612`) | **success** - all 12 steps green |
+| GitHub Actions run `48478789536` (commit `91343e5`) | **success** |
+
+The 37 skips are the dataset/model-dependent tests; each reports why it
+skipped. The 42 pre-existing tests are all still present and still pass.
+
+## D. Issues found and fixed during Phase 2
+1. **Entrypoint swallowed explicit commands.** `docker run <image> python
+   deploy/provision.py` would have run the startup check instead of
+   provisioning - breaking the documented bootstrap path. Fixed with a
+   passthrough branch; regression tests added (`test_provision.py`).
+2. **CRLF exposure for `Dockerfile` / `requirements.lock`.** On a Windows
+   checkout git would have converted them to CRLF, which can inject stray `\r`
+   into shell-form `RUN` lines. Added `.gitattributes` rules forcing LF.
+3. **Unpinned locale in the image.** `provision.py` and the entrypoint print
+   `—`/`…`; `PYTHONUTF8=1` now makes UTF-8 output explicit instead of relying
+   on locale coercion.
+
+## E. Limitations reported (not worked around)
+- **No public artifact source exists** for the 400 MB of datasets or the model
+  binaries, and none was invented. `deploy/provision.py` therefore ships with a
+  documented manual route (Kaggle + `python train.py`) as the default path.
+- **GitHub Actions job logs require authentication** (API returned 403), so the
+  raw pytest line was read from the API status, not the log body. The identical
+  condition was reproduced locally in the container: `23 passed, 37 skipped`.
+- **Python 3.13 is not supported by the lock** (`numpy 1.26.4` has no 3.13
+  wheels); resolving there pulls `numpy 2.x` / `pandas 3.x`, which were not
+  tested. CI and the image target **3.11**.
+- **Nothing is deployed.** No registry push, no cloud host, no permanent URL;
+  the local Streamlit preview and Quick Tunnel are not running.
